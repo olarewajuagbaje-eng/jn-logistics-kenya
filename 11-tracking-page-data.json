@@ -1,0 +1,63 @@
+{
+  "name": "11 - Tracking Page Data",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "GET", "path": "tracking/:trackingNumber", "responseMode": "responseNode" },
+      "id": "webhook",
+      "name": "Webhook: Tracking",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "tracking-page"
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Shipments", "filterByFormula": "={TrackingNumber}=\"{{ $json.params.trackingNumber }}\"" },
+      "id": "get-shipment",
+      "name": "Get Shipment",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "ShipmentHistory", "filterByFormula": "={TrackingNumber}=\"{{ $('Webhook: Tracking').item.json.params.trackingNumber }}\"", "sort": [{ "field": "Timestamp", "direction": "asc" }] },
+      "id": "get-history",
+      "name": "Get History",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 500]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "ProofOfDelivery", "filterByFormula": "={TrackingNumber}=\"{{ $('Webhook: Tracking').item.json.params.trackingNumber }}\"" },
+      "id": "get-pod",
+      "name": "Get POD",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 700]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shipment = $('Get Shipment').first()?.json?.fields || null;\nconst history = $('Get History').all().map(h => h.json.fields);\nconst pod = $('Get POD').first()?.json?.fields || null;\nif (!shipment) return [{ json: { found: false } }];\nreturn [{ json: { found: true, trackingNumber: shipment.TrackingNumber, status: shipment.Status, pickupCity: shipment.PickupCity, deliveryCity: shipment.DeliveryCity, customerName: shipment.CustomerName, cargoDescription: shipment.CargoDescription, preferredPickupDate: shipment.PreferredPickupDate, estimatedDeliveryDate: shipment.EstimatedDeliveryDate, actualDeliveryTime: shipment.ActualDeliveryTime, driverName: shipment.DriverName, timeline: history, proofOfDelivery: pod } }];"
+      },
+      "id": "build-response",
+      "name": "Build Tracking Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 500]
+    },
+    {
+      "parameters": { "respondWith": "json", "responseBody": "={{ JSON.stringify($json) }}" },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [860, 500]
+    }
+  ],
+  "connections": {
+    "Webhook: Tracking": { "main": [[{ "node": "Get Shipment", "type": "main", "index": 0 }, { "node": "Get History", "type": "main", "index": 0 }, { "node": "Get POD", "type": "main", "index": 0 }]] },
+    "Get Shipment": { "main": [[{ "node": "Build Tracking Response", "type": "main", "index": 0 }]] },
+    "Build Tracking Response": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

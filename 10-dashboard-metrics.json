@@ -1,0 +1,90 @@
+{
+  "name": "10 - Dashboard Metrics",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "GET", "path": "dashboard-metrics", "responseMode": "responseNode" },
+      "id": "webhook-trigger",
+      "name": "Webhook: Dashboard Metrics",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "dashboard-metrics"
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Shipments", "filterByFormula": "{Status}=\"Pending\"" },
+      "id": "pending",
+      "name": "Count Pending",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 100]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Shipments", "filterByFormula": "{Status}=\"Assigned\"" },
+      "id": "assigned",
+      "name": "Count Assigned",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 250]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Shipments", "filterByFormula": "{Status}=\"In Transit\"" },
+      "id": "in-transit",
+      "name": "Count In Transit",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 400]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Shipments", "filterByFormula": "{Status}=\"Delivered\"" },
+      "id": "delivered",
+      "name": "Count Delivered",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 550]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Drivers", "filterByFormula": "{Availability}=\"Available\"" },
+      "id": "available-drivers",
+      "name": "Available Drivers",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 700]
+    },
+    {
+      "parameters": { "operation": "search", "baseId": "={{ $env.AIRTABLE_BASE_ID }}", "tableId": "Invoices", "filterByFormula": "{Status}=\"Paid\"" },
+      "id": "revenue",
+      "name": "Paid Invoices",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 850]
+    },
+    {
+      "parameters": {
+        "jsCode": "const pending = $('Count Pending').all().length;\nconst assigned = $('Count Assigned').all().length;\nconst inTransit = $('Count In Transit').all().length;\nconst delivered = $('Count Delivered').all().length;\nconst available = $('Available Drivers').all().length;\nconst paidInvoices = $('Paid Invoices').all();\nconst revenue = paidInvoices.reduce((sum, inv) => sum + (parseFloat(inv.json.fields.TotalAmount) || 0), 0);\nreturn [{ json: { pending, assigned, inTransit, delivered, available, totalShipments: pending + assigned + inTransit + delivered, revenue } }];"
+      },
+      "id": "aggregate",
+      "name": "Aggregate Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [860, 400]
+    }
+  ],
+  "connections": {
+    "Webhook: Dashboard Metrics": { "main": [[{ "node": "Count Pending", "type": "main", "index": 0 }, { "node": "Count Assigned", "type": "main", "index": 0 }, { "node": "Count In Transit", "type": "main", "index": 0 }, { "node": "Count Delivered", "type": "main", "index": 0 }, { "node": "Available Drivers", "type": "main", "index": 0 }, { "node": "Paid Invoices", "type": "main", "index": 0 }]] },
+    "Count Pending": { "main": [[{ "node": "Aggregate Metrics", "type": "main", "index": 0 }]] },
+    "Aggregate Metrics": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

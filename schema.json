@@ -1,0 +1,156 @@
+{
+  "base_name": "JN Logistics Kenya",
+  "tables": [
+    {
+      "name": "Customers",
+      "description": "All registered customers who have submitted shipment requests",
+      "fields": [
+        { "name": "CustomerID", "type": "autonumber", "primary": true },
+        { "name": "FullName", "type": "single_line_text", "required": true },
+        { "name": "CompanyName", "type": "single_line_text" },
+        { "name": "Email", "type": "email", "required": true },
+        { "name": "Phone", "type": "phone_number", "required": true },
+        { "name": "City", "type": "single_line_text" },
+        { "name": "TotalShipments", "type": "count", "linked_table": "Shipments" },
+        { "name": "Shipments", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "CreatedAt", "type": "created_time" },
+        { "name": "Notes", "type": "long_text" }
+      ]
+    },
+    {
+      "name": "Shipments",
+      "description": "Core shipment records from booking to delivery",
+      "fields": [
+        { "name": "ShipmentID", "type": "autonumber", "primary": true },
+        { "name": "TrackingNumber", "type": "single_line_text", "required": true, "unique": true, "example": "JNK-20260610-0001" },
+        { "name": "Status", "type": "single_select", "options": ["Pending", "Assigned", "In Transit", "Delivered", "Cancelled"], "required": true },
+        { "name": "Customer", "type": "link_to_another_record", "linked_table": "Customers" },
+        { "name": "CustomerName", "type": "lookup", "source": "Customer.FullName" },
+        { "name": "CustomerEmail", "type": "lookup", "source": "Customer.Email" },
+        { "name": "CustomerPhone", "type": "lookup", "source": "Customer.Phone" },
+        { "name": "CargoDescription", "type": "long_text", "required": true },
+        { "name": "CargoWeight", "type": "number", "format": "decimal", "required": true },
+        { "name": "PickupAddress", "type": "single_line_text", "required": true },
+        { "name": "PickupCity", "type": "single_line_text", "required": true },
+        { "name": "DeliveryAddress", "type": "single_line_text", "required": true },
+        { "name": "DeliveryCity", "type": "single_line_text", "required": true },
+        { "name": "PreferredPickupDate", "type": "date", "required": true },
+        { "name": "ActualPickupTime", "type": "date_time" },
+        { "name": "ActualDeliveryTime", "type": "date_time" },
+        { "name": "SpecialInstructions", "type": "long_text" },
+        { "name": "Driver", "type": "link_to_another_record", "linked_table": "Drivers" },
+        { "name": "DriverName", "type": "lookup", "source": "Driver.FullName" },
+        { "name": "Invoice", "type": "link_to_another_record", "linked_table": "Invoices" },
+        { "name": "ProofOfDelivery", "type": "link_to_another_record", "linked_table": "ProofOfDelivery" },
+        { "name": "ShipmentHistory", "type": "link_to_another_record", "linked_table": "ShipmentHistory" },
+        { "name": "ActivityLogs", "type": "link_to_another_record", "linked_table": "ActivityLogs" },
+        { "name": "EstimatedDeliveryDate", "type": "date" },
+        { "name": "ServiceType", "type": "single_select", "options": ["Freight Transport", "Last Mile Delivery", "Business Logistics", "Cross Border Transport"] },
+        { "name": "BaseRate", "type": "currency", "currency": "KES" },
+        { "name": "CreatedAt", "type": "created_time" },
+        { "name": "UpdatedAt", "type": "last_modified_time" }
+      ]
+    },
+    {
+      "name": "Drivers",
+      "description": "Driver profiles and availability",
+      "fields": [
+        { "name": "DriverID", "type": "autonumber", "primary": true },
+        { "name": "FullName", "type": "single_line_text", "required": true },
+        { "name": "Phone", "type": "phone_number", "required": true },
+        { "name": "Email", "type": "email" },
+        { "name": "LicenseNumber", "type": "single_line_text", "required": true },
+        { "name": "VehicleType", "type": "single_select", "options": ["Motorbike", "Pickup Truck", "3-Ton Truck", "10-Ton Truck", "Semi-Trailer"] },
+        { "name": "VehiclePlate", "type": "single_line_text" },
+        { "name": "Availability", "type": "single_select", "options": ["Available", "On Job", "Offline"], "required": true },
+        { "name": "CurrentLocation", "type": "single_line_text" },
+        { "name": "TotalDeliveries", "type": "count", "linked_table": "Shipments" },
+        { "name": "Shipments", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "Rating", "type": "number", "format": "decimal" },
+        { "name": "IsActive", "type": "checkbox" },
+        { "name": "JoinDate", "type": "date" },
+        { "name": "Notes", "type": "long_text" },
+        { "name": "CreatedAt", "type": "created_time" }
+      ]
+    },
+    {
+      "name": "Invoices",
+      "description": "Generated invoices linked to delivered shipments",
+      "fields": [
+        { "name": "InvoiceID", "type": "autonumber", "primary": true },
+        { "name": "InvoiceNumber", "type": "single_line_text", "required": true, "unique": true, "example": "INV-20260610-0001" },
+        { "name": "Shipment", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "TrackingNumber", "type": "lookup", "source": "Shipment.TrackingNumber" },
+        { "name": "CustomerName", "type": "lookup", "source": "Shipment.CustomerName" },
+        { "name": "CustomerEmail", "type": "lookup", "source": "Shipment.CustomerEmail" },
+        { "name": "Amount", "type": "currency", "currency": "KES", "required": true },
+        { "name": "Tax", "type": "currency", "currency": "KES" },
+        { "name": "TotalAmount", "type": "formula", "formula": "Amount + Tax" },
+        { "name": "Status", "type": "single_select", "options": ["Draft", "Sent", "Paid", "Overdue", "Cancelled"] },
+        { "name": "DueDate", "type": "date" },
+        { "name": "PaidDate", "type": "date" },
+        { "name": "PDFUrl", "type": "url" },
+        { "name": "Notes", "type": "long_text" },
+        { "name": "CreatedAt", "type": "created_time" }
+      ]
+    },
+    {
+      "name": "ProofOfDelivery",
+      "description": "Proof of delivery records including photos and signatures",
+      "fields": [
+        { "name": "PODID", "type": "autonumber", "primary": true },
+        { "name": "Shipment", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "TrackingNumber", "type": "lookup", "source": "Shipment.TrackingNumber" },
+        { "name": "RecipientName", "type": "single_line_text", "required": true },
+        { "name": "DeliveryNotes", "type": "long_text" },
+        { "name": "PhotoURL", "type": "url" },
+        { "name": "SignatureURL", "type": "url" },
+        { "name": "DeliveredAt", "type": "date_time", "required": true },
+        { "name": "GPSCoordinates", "type": "single_line_text" },
+        { "name": "DriverName", "type": "single_line_text" },
+        { "name": "CreatedAt", "type": "created_time" }
+      ]
+    },
+    {
+      "name": "ShipmentHistory",
+      "description": "Immutable timeline log of all status changes per shipment",
+      "fields": [
+        { "name": "HistoryID", "type": "autonumber", "primary": true },
+        { "name": "Shipment", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "TrackingNumber", "type": "lookup", "source": "Shipment.TrackingNumber" },
+        { "name": "PreviousStatus", "type": "single_select", "options": ["Pending", "Assigned", "In Transit", "Delivered", "Cancelled"] },
+        { "name": "NewStatus", "type": "single_select", "options": ["Pending", "Assigned", "In Transit", "Delivered", "Cancelled"] },
+        { "name": "Note", "type": "long_text" },
+        { "name": "ChangedBy", "type": "single_line_text" },
+        { "name": "ChangedByRole", "type": "single_select", "options": ["System", "Admin", "Dispatcher", "Driver"] },
+        { "name": "Location", "type": "single_line_text" },
+        { "name": "Timestamp", "type": "date_time", "required": true },
+        { "name": "CreatedAt", "type": "created_time" }
+      ]
+    },
+    {
+      "name": "ActivityLogs",
+      "description": "System-wide audit trail of all platform actions",
+      "fields": [
+        { "name": "LogID", "type": "autonumber", "primary": true },
+        { "name": "Shipment", "type": "link_to_another_record", "linked_table": "Shipments" },
+        { "name": "Action", "type": "single_line_text", "required": true },
+        { "name": "Description", "type": "long_text" },
+        { "name": "Actor", "type": "single_line_text" },
+        { "name": "ActorRole", "type": "single_select", "options": ["System", "Admin", "Dispatcher", "Driver", "Customer"] },
+        { "name": "IPAddress", "type": "single_line_text" },
+        { "name": "Metadata", "type": "long_text" },
+        { "name": "Timestamp", "type": "date_time", "required": true },
+        { "name": "CreatedAt", "type": "created_time" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "from": "Shipments", "field": "Customer", "to": "Customers", "type": "many_to_one" },
+    { "from": "Shipments", "field": "Driver", "to": "Drivers", "type": "many_to_one" },
+    { "from": "Shipments", "field": "Invoice", "to": "Invoices", "type": "one_to_one" },
+    { "from": "Shipments", "field": "ProofOfDelivery", "to": "ProofOfDelivery", "type": "one_to_one" },
+    { "from": "Shipments", "field": "ShipmentHistory", "to": "ShipmentHistory", "type": "one_to_many" },
+    { "from": "Shipments", "field": "ActivityLogs", "to": "ActivityLogs", "type": "one_to_many" }
+  ]
+}

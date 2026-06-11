@@ -1,0 +1,157 @@
+{
+  "name": "02 - Assign Driver",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "assign-driver",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook: Assign Driver",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "assign-driver"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "filterByFormula": "={TrackingNumber}=\"{{ $json.body.trackingNumber }}\""
+      },
+      "id": "get-shipment",
+      "name": "Get Shipment",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Drivers",
+        "filterByFormula": "AND({DriverID}=\"{{ $json.body.driverId }}\",{IsActive}=TRUE())"
+      },
+      "id": "get-driver",
+      "name": "Get Driver",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 500]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "id": "={{ $('Get Shipment').item.json.id }}",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Status": "Assigned",
+            "Driver": ["={{ $('Get Driver').item.json.id }}"],
+            "EstimatedDeliveryDate": "={{ $json.body.estimatedDeliveryDate }}"
+          }
+        }
+      },
+      "id": "update-shipment",
+      "name": "Update Shipment Status",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Drivers",
+        "id": "={{ $('Get Driver').item.json.id }}",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Availability": "On Job"
+          }
+        }
+      },
+      "id": "update-driver-status",
+      "name": "Set Driver On Job",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 500]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ShipmentHistory",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Shipment": ["={{ $('Get Shipment').item.json.id }}"],
+            "PreviousStatus": "Pending",
+            "NewStatus": "Assigned",
+            "Note": "={{ 'Driver ' + $('Get Driver').item.json.fields.FullName + ' assigned by dispatcher' }}",
+            "ChangedBy": "={{ $json.body.dispatcherName }}",
+            "ChangedByRole": "Dispatcher",
+            "Timestamp": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "log-history",
+      "name": "Log Shipment History",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ActivityLogs",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Action": "DRIVER_ASSIGNED",
+            "Description": "={{ 'Driver ' + $('Get Driver').item.json.fields.FullName + ' assigned to shipment ' + $json.body.trackingNumber }}",
+            "Actor": "={{ $json.body.dispatcherName }}",
+            "ActorRole": "Dispatcher",
+            "Timestamp": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "log-activity",
+      "name": "Log Activity",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 500]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Driver assigned successfully', trackingNumber: $json.body.trackingNumber, driverName: $('Get Driver').item.json.fields.FullName }) }}"
+      },
+      "id": "respond-success",
+      "name": "Return Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1080, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Assign Driver": {
+      "main": [[
+        { "node": "Get Shipment", "type": "main", "index": 0 },
+        { "node": "Get Driver", "type": "main", "index": 0 }
+      ]]
+    },
+    "Get Shipment": { "main": [[{ "node": "Update Shipment Status", "type": "main", "index": 0 }]] },
+    "Get Driver": { "main": [[{ "node": "Set Driver On Job", "type": "main", "index": 0 }]] },
+    "Update Shipment Status": { "main": [[{ "node": "Log Shipment History", "type": "main", "index": 0 }]] },
+    "Set Driver On Job": { "main": [[{ "node": "Log Activity", "type": "main", "index": 0 }]] },
+    "Log Shipment History": { "main": [[{ "node": "Return Success", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

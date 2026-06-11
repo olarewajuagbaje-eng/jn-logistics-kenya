@@ -1,0 +1,73 @@
+{
+  "name": "07 - Upload Proof of Delivery",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "upload-proof-of-delivery", "responseMode": "responseNode" },
+      "id": "webhook-trigger",
+      "name": "Webhook: POD",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "upload-proof-of-delivery"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ProofOfDelivery",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Shipment": ["={{ $json.body.shipmentId }}"],
+            "RecipientName": "={{ $json.body.recipientName }}",
+            "DeliveryNotes": "={{ $json.body.deliveryNotes }}",
+            "PhotoURL": "={{ $json.body.photoUrl }}",
+            "SignatureURL": "={{ $json.body.signatureUrl }}",
+            "DeliveredAt": "={{ new Date().toISOString() }}",
+            "DriverName": "={{ $json.body.driverName }}"
+          }
+        }
+      },
+      "id": "create-pod",
+      "name": "Create POD Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.N8N_BASE_URL }}/webhook/generate-invoice",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "trackingNumber", "value": "={{ $('Webhook: POD').item.json.body.trackingNumber }}" },
+            { "name": "shipmentId", "value": "={{ $('Webhook: POD').item.json.body.shipmentId }}" }
+          ]
+        }
+      },
+      "id": "trigger-invoice",
+      "name": "Trigger Invoice Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Proof of delivery recorded' }) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [860, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: POD": { "main": [[{ "node": "Create POD Record", "type": "main", "index": 0 }]] },
+    "Create POD Record": { "main": [[{ "node": "Trigger Invoice Generation", "type": "main", "index": 0 }]] },
+    "Trigger Invoice Generation": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

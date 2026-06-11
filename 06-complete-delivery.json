@@ -1,0 +1,146 @@
+{
+  "name": "06 - Complete Delivery",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "complete-delivery", "responseMode": "responseNode" },
+      "id": "webhook-trigger",
+      "name": "Webhook: Complete Delivery",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "complete-delivery"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "filterByFormula": "={TrackingNumber}=\"{{ $json.body.trackingNumber }}\""
+      },
+      "id": "get-shipment",
+      "name": "Get Shipment",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "id": "={{ $json.id }}",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Status": "Delivered",
+            "ActualDeliveryTime": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "update-to-delivered",
+      "name": "Mark Delivered",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Drivers",
+        "filterByFormula": "={DriverID}=\"{{ $('Webhook: Complete Delivery').item.json.body.driverId }}\""
+      },
+      "id": "get-driver",
+      "name": "Get Driver",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 500]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Drivers",
+        "id": "={{ $json.id }}",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Availability": "Available"
+          }
+        }
+      },
+      "id": "free-driver",
+      "name": "Set Driver Available",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 500]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ShipmentHistory",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Shipment": ["={{ $('Get Shipment').item.json.id }}"],
+            "PreviousStatus": "In Transit",
+            "NewStatus": "Delivered",
+            "Note": "Delivery completed successfully",
+            "ChangedBy": "={{ $('Webhook: Complete Delivery').item.json.body.driverName }}",
+            "ChangedByRole": "Driver",
+            "Timestamp": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "log-history",
+      "name": "Log History",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.N8N_BASE_URL }}/webhook/upload-proof-of-delivery",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "trackingNumber", "value": "={{ $('Webhook: Complete Delivery').item.json.body.trackingNumber }}" },
+            { "name": "shipmentId", "value": "={{ $('Get Shipment').item.json.id }}" },
+            { "name": "recipientName", "value": "={{ $('Webhook: Complete Delivery').item.json.body.recipientName }}" },
+            { "name": "deliveryNotes", "value": "={{ $('Webhook: Complete Delivery').item.json.body.deliveryNotes }}" },
+            { "name": "photoUrl", "value": "={{ $('Webhook: Complete Delivery').item.json.body.photoUrl }}" },
+            { "name": "signatureUrl", "value": "={{ $('Webhook: Complete Delivery').item.json.body.signatureUrl }}" },
+            { "name": "driverName", "value": "={{ $('Webhook: Complete Delivery').item.json.body.driverName }}" }
+          ]
+        }
+      },
+      "id": "trigger-pod",
+      "name": "Trigger POD Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Delivery completed successfully' }) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1300, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Complete Delivery": { "main": [[{ "node": "Get Shipment", "type": "main", "index": 0 }, { "node": "Get Driver", "type": "main", "index": 0 }]] },
+    "Get Shipment": { "main": [[{ "node": "Mark Delivered", "type": "main", "index": 0 }]] },
+    "Get Driver": { "main": [[{ "node": "Set Driver Available", "type": "main", "index": 0 }]] },
+    "Mark Delivered": { "main": [[{ "node": "Log History", "type": "main", "index": 0 }]] },
+    "Log History": { "main": [[{ "node": "Trigger POD Workflow", "type": "main", "index": 0 }]] },
+    "Trigger POD Workflow": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

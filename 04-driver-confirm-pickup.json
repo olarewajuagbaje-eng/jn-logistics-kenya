@@ -1,0 +1,107 @@
+{
+  "name": "04 - Driver Confirm Pickup",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "driver-confirm-pickup", "responseMode": "responseNode" },
+      "id": "webhook-trigger",
+      "name": "Webhook: Confirm Pickup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "driver-confirm-pickup"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "filterByFormula": "={TrackingNumber}=\"{{ $json.body.trackingNumber }}\""
+      },
+      "id": "get-shipment",
+      "name": "Get Shipment",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "id": "={{ $json.id }}",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Status": "In Transit",
+            "ActualPickupTime": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "update-shipment",
+      "name": "Update to In Transit",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ShipmentHistory",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Shipment": ["={{ $('Get Shipment').item.json.id }}"],
+            "PreviousStatus": "Assigned",
+            "NewStatus": "In Transit",
+            "Note": "Cargo picked up by driver. In transit.",
+            "ChangedBy": "={{ $('Webhook: Confirm Pickup').item.json.body.driverName }}",
+            "ChangedByRole": "Driver",
+            "Location": "={{ $('Webhook: Confirm Pickup').item.json.body.location }}",
+            "Timestamp": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "log-history",
+      "name": "Log History",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "noreply@jnlogisticskenya.com",
+        "fromName": "JN Logistics Kenya",
+        "toEmail": "={{ $('Get Shipment').item.json.fields.CustomerEmail }}",
+        "subject": "Your Shipment Is On The Way - {{ $('Webhook: Confirm Pickup').item.json.body.trackingNumber }}",
+        "emailFormat": "html",
+        "message": "<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px\"><div style=\"background:#1a1a2e;padding:30px;border-radius:8px;text-align:center\"><h1 style=\"color:#f0a500;margin:0\">JN Logistics Kenya</h1></div><div style=\"padding:30px;background:#f9f9f9\"><h2 style=\"color:#1a1a2e\">Your Cargo Is On The Way!</h2><p>Great news! Your driver has confirmed pickup. Your shipment is now in transit.</p><div style=\"background:#fff;border-left:4px solid #f0a500;padding:15px;margin:20px 0\"><strong>Tracking: {{ $('Webhook: Confirm Pickup').item.json.body.trackingNumber }}</strong><br>Status: In Transit<br>Driver: {{ $('Webhook: Confirm Pickup').item.json.body.driverName }}</div><p><a href=\"https://jnlogisticskenya.com/tracking/{{ $('Webhook: Confirm Pickup').item.json.body.trackingNumber }}\" style=\"background:#f0a500;color:#1a1a2e;padding:12px 24px;text-decoration:none;border-radius:6px\">Track Live</a></p></div></body></html>"
+      },
+      "id": "notify-customer",
+      "name": "Notify Customer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Pickup confirmed, shipment is In Transit' }) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1300, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Confirm Pickup": { "main": [[{ "node": "Get Shipment", "type": "main", "index": 0 }]] },
+    "Get Shipment": { "main": [[{ "node": "Update to In Transit", "type": "main", "index": 0 }]] },
+    "Update to In Transit": { "main": [[{ "node": "Log History", "type": "main", "index": 0 }]] },
+    "Log History": { "main": [[{ "node": "Notify Customer", "type": "main", "index": 0 }]] },
+    "Notify Customer": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

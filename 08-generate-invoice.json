@@ -1,0 +1,95 @@
+{
+  "name": "08 - Generate Invoice",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "generate-invoice", "responseMode": "responseNode" },
+      "id": "webhook-trigger",
+      "name": "Webhook: Generate Invoice",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "generate-invoice"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "filterByFormula": "={TrackingNumber}=\"{{ $json.body.trackingNumber }}\""
+      },
+      "id": "get-shipment",
+      "name": "Get Shipment",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shipment = $('Get Shipment').item.json.fields;\nconst now = new Date();\nconst year = now.getFullYear();\nconst month = String(now.getMonth() + 1).padStart(2, '0');\nconst day = String(now.getDate()).padStart(2, '0');\nconst seq = String(Math.floor(Math.random() * 9000) + 1000);\nconst invoiceNumber = `INV-${year}${month}${day}-${seq}`;\n\n// Pricing based on weight and route\nconst weight = parseFloat(shipment.CargoWeight) || 1;\nconst baseRate = weight <= 100 ? 2500 : weight <= 500 ? 4500 : weight <= 1000 ? 8000 : 15000;\nconst tax = baseRate * 0.16;\nconst total = baseRate + tax;\nconst dueDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];\n\nreturn [{ json: { invoiceNumber, baseRate, tax, total, dueDate, shipment } }];"
+      },
+      "id": "calculate-invoice",
+      "name": "Calculate Invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Invoices",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "InvoiceNumber": "={{ $json.invoiceNumber }}",
+            "Shipment": ["={{ $('Get Shipment').item.json.id }}"],
+            "Amount": "={{ $json.baseRate }}",
+            "Tax": "={{ $json.tax }}",
+            "Status": "Sent",
+            "DueDate": "={{ $json.dueDate }}"
+          }
+        }
+      },
+      "id": "create-invoice",
+      "name": "Create Invoice Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "billing@jnlogisticskenya.com",
+        "fromName": "JN Logistics Kenya - Billing",
+        "toEmail": "={{ $('Calculate Invoice').item.json.shipment.CustomerEmail }}",
+        "subject": "Invoice {{ $('Calculate Invoice').item.json.invoiceNumber }} - JN Logistics Kenya",
+        "emailFormat": "html",
+        "message": "<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;max-width:700px;margin:0 auto;padding:20px\"><div style=\"background:#1a1a2e;padding:30px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0\"><div><h1 style=\"color:#f0a500;margin:0\">JN Logistics Kenya</h1><p style=\"color:#999;margin:5px 0 0\">Professional Logistics Services</p></div><div style=\"text-align:right\"><p style=\"color:#f0a500;font-size:24px;font-weight:bold;margin:0\">INVOICE</p><p style=\"color:#fff;margin:5px 0 0\">{{ $('Calculate Invoice').item.json.invoiceNumber }}</p></div></div><div style=\"border:1px solid #ddd;padding:30px\"><table style=\"width:100%;margin-bottom:20px\"><tr><td><strong>Bill To:</strong><br>{{ $('Calculate Invoice').item.json.shipment.CustomerName }}<br>{{ $('Calculate Invoice').item.json.shipment.CustomerEmail }}</td><td style=\"text-align:right\"><strong>Invoice Date:</strong><br>{{ new Date().toLocaleDateString() }}<br><strong>Due Date:</strong><br>{{ $('Calculate Invoice').item.json.dueDate }}</td></tr></table><table style=\"width:100%;border-collapse:collapse\"><thead><tr style=\"background:#f0a500;color:#1a1a2e\"><th style=\"padding:12px;text-align:left\">Description</th><th style=\"padding:12px;text-align:right\">Amount (KES)</th></tr></thead><tbody><tr style=\"border-bottom:1px solid #eee\"><td style=\"padding:12px\">Logistics Service: {{ $('Calculate Invoice').item.json.shipment.PickupCity }} → {{ $('Calculate Invoice').item.json.shipment.DeliveryCity }}<br><small>Tracking: {{ $('Calculate Invoice').item.json.shipment.TrackingNumber }}</small></td><td style=\"padding:12px;text-align:right\">{{ $('Calculate Invoice').item.json.baseRate.toLocaleString() }}</td></tr><tr style=\"border-bottom:1px solid #eee\"><td style=\"padding:12px\">VAT (16%)</td><td style=\"padding:12px;text-align:right\">{{ $('Calculate Invoice').item.json.tax.toLocaleString() }}</td></tr><tr style=\"background:#f9f9f9;font-weight:bold\"><td style=\"padding:12px\">TOTAL</td><td style=\"padding:12px;text-align:right;color:#f0a500;font-size:18px\">KES {{ $('Calculate Invoice').item.json.total.toLocaleString() }}</td></tr></tbody></table><div style=\"margin-top:30px;padding:20px;background:#f9f9f9;border-radius:8px\"><p><strong>Payment Instructions:</strong></p><p>M-Pesa Paybill: 000000 | Account: {{ $('Calculate Invoice').item.json.invoiceNumber }}<br>Bank: Equity Bank | A/C: JN Logistics Kenya Ltd | Sort: 000000</p></div></div><div style=\"background:#1a1a2e;padding:20px;text-align:center;border-radius:0 0 8px 8px\"><p style=\"color:#999;margin:0;font-size:12px\">JN Logistics Kenya Ltd | Nairobi, Kenya | billing@jnlogisticskenya.com</p></div></body></html>"
+      },
+      "id": "send-invoice-email",
+      "name": "Send Invoice Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, invoiceNumber: $('Calculate Invoice').item.json.invoiceNumber, total: $('Calculate Invoice').item.json.total }) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1300, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Generate Invoice": { "main": [[{ "node": "Get Shipment", "type": "main", "index": 0 }]] },
+    "Get Shipment": { "main": [[{ "node": "Calculate Invoice", "type": "main", "index": 0 }]] },
+    "Calculate Invoice": { "main": [[{ "node": "Create Invoice Record", "type": "main", "index": 0 }]] },
+    "Create Invoice Record": { "main": [[{ "node": "Send Invoice Email", "type": "main", "index": 0 }]] },
+    "Send Invoice Email": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}

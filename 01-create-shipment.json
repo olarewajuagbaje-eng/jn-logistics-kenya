@@ -1,0 +1,159 @@
+{
+  "name": "01 - Create Shipment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "create-shipment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook: Create Shipment",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "create-shipment"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst now = new Date();\nconst year = now.getFullYear();\nconst month = String(now.getMonth() + 1).padStart(2, '0');\nconst day = String(now.getDate()).padStart(2, '0');\nconst dateStr = `${year}${month}${day}`;\nconst seq = String(Math.floor(Math.random() * 9000) + 1000);\nconst trackingNumber = `JNK-${dateStr}-${seq}`;\nreturn [{ json: { ...body, trackingNumber, createdAt: now.toISOString() } }];"
+      },
+      "id": "generate-tracking",
+      "name": "Generate Tracking Number",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Customers",
+        "filterByFormula": "={Email}=\"{{ $json.email }}\""
+      },
+      "id": "find-customer",
+      "name": "Find Existing Customer",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 200]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Customers",
+        "fields": {
+          "fieldMappingMode": "autoMapInputData",
+          "fields": {
+            "FullName": "={{ $('Generate Tracking Number').item.json.customerName }}",
+            "CompanyName": "={{ $('Generate Tracking Number').item.json.companyName }}",
+            "Email": "={{ $('Generate Tracking Number').item.json.email }}",
+            "Phone": "={{ $('Generate Tracking Number').item.json.phone }}"
+          }
+        }
+      },
+      "id": "create-customer",
+      "name": "Create Customer Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [640, 400]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "Shipments",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "TrackingNumber": "={{ $('Generate Tracking Number').item.json.trackingNumber }}",
+            "Status": "Pending",
+            "CargoDescription": "={{ $('Generate Tracking Number').item.json.cargoDescription }}",
+            "CargoWeight": "={{ $('Generate Tracking Number').item.json.cargoWeight }}",
+            "PickupAddress": "={{ $('Generate Tracking Number').item.json.pickupAddress }}",
+            "PickupCity": "={{ $('Generate Tracking Number').item.json.pickupCity }}",
+            "DeliveryAddress": "={{ $('Generate Tracking Number').item.json.deliveryAddress }}",
+            "DeliveryCity": "={{ $('Generate Tracking Number').item.json.deliveryCity }}",
+            "PreferredPickupDate": "={{ $('Generate Tracking Number').item.json.preferredPickupDate }}",
+            "SpecialInstructions": "={{ $('Generate Tracking Number').item.json.specialInstructions }}"
+          }
+        }
+      },
+      "id": "create-shipment-record",
+      "name": "Create Shipment Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ActivityLogs",
+        "fields": {
+          "fieldMappingMode": "defineBelow",
+          "fields": {
+            "Action": "SHIPMENT_CREATED",
+            "Description": "={{ 'New shipment created: ' + $('Generate Tracking Number').item.json.trackingNumber }}",
+            "Actor": "={{ $('Generate Tracking Number').item.json.customerName }}",
+            "ActorRole": "Customer",
+            "Timestamp": "={{ $('Generate Tracking Number').item.json.createdAt }}"
+          }
+        }
+      },
+      "id": "log-activity",
+      "name": "Log Activity",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "noreply@jnlogisticskenya.com",
+        "fromName": "JN Logistics Kenya",
+        "toEmail": "={{ $('Generate Tracking Number').item.json.email }}",
+        "subject": "Shipment Confirmed - {{ $('Generate Tracking Number').item.json.trackingNumber }}",
+        "emailFormat": "html",
+        "message": "<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px\"><div style=\"background:#1a1a2e;padding:30px;border-radius:8px;text-align:center\"><h1 style=\"color:#f0a500;margin:0\">JN Logistics Kenya</h1><p style=\"color:#fff;margin:5px 0\">Moving Kenya Forward</p></div><div style=\"padding:30px;background:#f9f9f9\"><h2 style=\"color:#1a1a2e\">Shipment Confirmed!</h2><p>Dear {{ $('Generate Tracking Number').item.json.customerName }},</p><p>Your shipment request has been received and is being processed.</p><div style=\"background:#fff;border:2px solid #f0a500;border-radius:8px;padding:20px;margin:20px 0\"><h3 style=\"color:#f0a500;margin:0 0 15px\">Tracking Number</h3><p style=\"font-size:28px;font-weight:bold;color:#1a1a2e;margin:0\">{{ $('Generate Tracking Number').item.json.trackingNumber }}</p></div><table style=\"width:100%;border-collapse:collapse\"><tr><td style=\"padding:8px;border-bottom:1px solid #eee;color:#666\">From</td><td style=\"padding:8px;border-bottom:1px solid #eee;font-weight:bold\">{{ $('Generate Tracking Number').item.json.pickupCity }}</td></tr><tr><td style=\"padding:8px;border-bottom:1px solid #eee;color:#666\">To</td><td style=\"padding:8px;border-bottom:1px solid #eee;font-weight:bold\">{{ $('Generate Tracking Number').item.json.deliveryCity }}</td></tr><tr><td style=\"padding:8px;border-bottom:1px solid #eee;color:#666\">Pickup Date</td><td style=\"padding:8px;border-bottom:1px solid #eee;font-weight:bold\">{{ $('Generate Tracking Number').item.json.preferredPickupDate }}</td></tr><tr><td style=\"padding:8px;color:#666\">Cargo</td><td style=\"padding:8px;font-weight:bold\">{{ $('Generate Tracking Number').item.json.cargoDescription }}</td></tr></table><p style=\"margin-top:20px\">Track your shipment at: <a href=\"https://jnlogisticskenya.com/tracking/{{ $('Generate Tracking Number').item.json.trackingNumber }}\" style=\"color:#f0a500\">Track Shipment</a></p></div><div style=\"background:#1a1a2e;padding:20px;text-align:center;border-radius:0 0 8px 8px\"><p style=\"color:#fff;margin:0\">JN Logistics Kenya | Nairobi, Kenya</p></div></body></html>"
+      },
+      "id": "send-confirmation-email",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, trackingNumber: $('Generate Tracking Number').item.json.trackingNumber, message: 'Shipment created successfully', shipmentId: $('Create Shipment Record').item.json.id }) }}"
+      },
+      "id": "respond-success",
+      "name": "Return Success Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1520, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 400,
+        "responseBody": "={{ JSON.stringify({ success: false, message: 'Failed to create shipment', error: $input.first().json.message }) }}"
+      },
+      "id": "respond-error",
+      "name": "Return Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1520, 500]
+    }
+  ],
+  "connections": {
+    "Webhook: Create Shipment": { "main": [[{ "node": "Generate Tracking Number", "type": "main", "index": 0 }]] },
+    "Generate Tracking Number": { "main": [[{ "node": "Create Shipment Record", "type": "main", "index": 0 }]] },
+    "Create Shipment Record": { "main": [[{ "node": "Log Activity", "type": "main", "index": 0 }]] },
+    "Log Activity": { "main": [[{ "node": "Send Confirmation Email", "type": "main", "index": 0 }]] },
+    "Send Confirmation Email": { "main": [[{ "node": "Return Success Response", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "JN Logistics" }]
+}
